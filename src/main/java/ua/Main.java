@@ -1,10 +1,17 @@
 package ua;
 
+import ua.io.SerializerService;
 import ua.model.*;
 import ua.repository.*;
+import ua.exceptions.DataSerializationException;
 
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.*;
 import java.util.logging.Logger;
+
 
 public class Main {
 
@@ -12,72 +19,139 @@ public class Main {
 
     public static void main(String[] args) {
 
-        logger.info("Старт програми.");
+        logger.info("Старт програми");
 
 
-        UserRepository users = new UserRepository();
-        PostRepository posts = new PostRepository();
-        CommentRepository comments = new CommentRepository();
-        MessageRepository messages = new MessageRepository();
-        FriendRequestRepository requests = new FriendRequestRepository();
+        Properties props = new Properties();
+        try (FileInputStream fis = new FileInputStream("src/main/resources/config.properties")) {
+            props.load(fis);
+            logger.info("config.properties успішно завантажено");
+        } catch (IOException e) {
+            logger.severe("Помилка читання config.properties: " + e.getMessage());
+            return;
+        }
 
 
-        User alex = User.create("alex", "alex@gmail.com");
-        User bob = User.create("ivan", "ivan@yahoo.com");
-        User kate = User.create("kate", "kate@gmail.com");
+        int count = Integer.parseInt(props.getProperty("generate.count", "3"));
+        String usersJson = props.getProperty("json.users");
+        String usersYaml = props.getProperty("yaml.users");
 
-        users.add(alex);
-        users.add(bob);
-        users.add(kate);
+        String postsJson = props.getProperty("json.posts");
+        String postsYaml = props.getProperty("yaml.posts");
 
-        posts.add(new Post(alex, "Hello world", PostType.TEXT, LocalDateTime.now()));
-        posts.add(new Post(bob, "Beautiful sunset", PostType.IMAGE, LocalDateTime.now()));
-        posts.add(new Post(alex, "Java Stream API example", PostType.TEXT, LocalDateTime.now()));
+        String commentsJson = props.getProperty("json.comments");
+        String commentsYaml = props.getProperty("yaml.comments");
 
-        comments.add(new Comment(alex, "This is cool!", LocalDateTime.now()));
-        comments.add(new Comment(bob, "Nice work!", LocalDateTime.now()));
-        comments.add(new Comment(alex, "Cool project!", LocalDateTime.now()));
+        String messagesJson = props.getProperty("json.messages");
+        String messagesYaml = props.getProperty("yaml.messages");
 
-        messages.add(new Message(alex, bob, "Hi Ivan!", LocalDateTime.now()));
-        messages.add(new Message(bob, alex, "Hello Alex!", LocalDateTime.now()));
-        messages.add(new Message(kate, alex, "Hi Alex!", LocalDateTime.now()));
-
-        requests.add(new FriendRequest(alex, bob, FriendRequest.Status.PENDING, LocalDateTime.now()));
-        requests.add(new FriendRequest(bob, kate, FriendRequest.Status.ACCEPTED, LocalDateTime.now()));
+        String requestsJson = props.getProperty("json.requests");
+        String requestsYaml = props.getProperty("yaml.requests");
 
 
-        System.out.println("\nПошук користувачів з доменом gmail.com:");
-        users.findByEmailDomain("gmail.com")
-                .forEach(System.out::println);
+        UserRepository userRepo = new UserRepository();
+        PostRepository postRepo = new PostRepository();
+        CommentRepository commentRepo = new CommentRepository();
+        MessageRepository messageRepo = new MessageRepository();
+        FriendRequestRepository requestRepo = new FriendRequestRepository();
 
-        System.out.println("\nПошук коментарів, що містять слово 'cool':");
-        comments.findByWord("cool")
-                .forEach(System.out::println);
-
-        System.out.println("\nПошук повідомлень від користувача alex:");
-        messages.findBySender("alex")
-                .forEach(System.out::println);
+        logger.info("Репозиторії створено");
 
 
-        System.out.println("\nОб'єднання username у рядок:");
-        String usernames = users.concatenateUsernames();
-        System.out.println(usernames);
+        for (int i = 1; i <= count; i++) {
+
+            User u = new User("user" + i, "user" + i + "@gmail.com", LocalDate.now());
+            userRepo.add(u);
+
+            Post p = new Post(u, "Post " + i, PostType.TEXT, LocalDateTime.now());
+            postRepo.add(p);
+
+            Comment c = new Comment(u, "Comment " + i, LocalDateTime.now());
+            commentRepo.add(c);
+
+            Message m = new Message(
+                    u,
+                    new User("receiver" + i, "receiver" + i + "@gmail.com", LocalDate.now()),
+                    "Message " + i,
+                    LocalDateTime.now()
+            );
+            messageRepo.add(m);
+
+            FriendRequest fr = new FriendRequest(
+                    u,
+                    new User("target" + i, "target" + i + "@gmail.com", LocalDate.now()),
+                    FriendRequest.Status.PENDING,
+                    LocalDateTime.now()
+            );
+            requestRepo.add(fr);
+        }
+
+        logger.info("Тестові об’єкти додано");
 
 
-        System.out.println("\nПорівняння stream та parallelStream:");
+        try {
+            SerializerService.saveToJson(usersJson, userRepo.getAll());
+            SerializerService.saveToYaml(usersYaml, userRepo.getAll());
 
-        long start1 = System.nanoTime();
-        users.getAll().stream().filter(u -> u.username().length() > 2).toList();
-        long end1 = System.nanoTime();
+            SerializerService.saveToJson(postsJson, postRepo.getAll());
+            SerializerService.saveToYaml(postsYaml, postRepo.getAll());
 
-        long start2 = System.nanoTime();
-        users.getAll().parallelStream().filter(u -> u.username().length() > 2).toList();
-        long end2 = System.nanoTime();
+            SerializerService.saveToJson(commentsJson, commentRepo.getAll());
+            SerializerService.saveToYaml(commentsYaml, commentRepo.getAll());
 
-        System.out.println("Stream time = " + (end1 - start1));
-        System.out.println("ParallelStream time = " + (end2 - start2));
+            SerializerService.saveToJson(messagesJson, messageRepo.getAll());
+            SerializerService.saveToYaml(messagesYaml, messageRepo.getAll());
+
+            SerializerService.saveToJson(requestsJson, requestRepo.getAll());
+            SerializerService.saveToYaml(requestsYaml, requestRepo.getAll());
+
+            logger.info("Серіалізація всіх репозиторіїв завершена");
+
+        } catch (DataSerializationException e) {
+            logger.severe("Помилка серіалізації: " + e.getMessage());
+        }
 
 
-        logger.info("Програма завершена.");
+        UserRepository userRepo2 = new UserRepository();
+        PostRepository postRepo2 = new PostRepository();
+        CommentRepository commentRepo2 = new CommentRepository();
+        MessageRepository messageRepo2 = new MessageRepository();
+        FriendRequestRepository requestRepo2 = new FriendRequestRepository();
+
+
+        try {
+            userRepo2.addAll(SerializerService.loadFromJson(usersJson, User.class));
+            postRepo2.addAll(SerializerService.loadFromYaml(postsYaml, Post.class));
+            commentRepo2.addAll(SerializerService.loadFromJson(commentsJson, Comment.class));
+            messageRepo2.addAll(SerializerService.loadFromYaml(messagesYaml, Message.class));
+            requestRepo2.addAll(SerializerService.loadFromJson(requestsJson, FriendRequest.class));
+
+            logger.info("Десеріалізація всіх репозиторіїв завершена");
+
+        } catch (DataSerializationException e) {
+            logger.severe("Помилка десеріалізації: " + e.getMessage());
+        }
+
+
+        System.out.println("\n=== РЕЗУЛЬТАТИ ПОРІВНЯННЯ ===");
+
+        System.out.println("Users   : " + userRepo.getAll().equals(userRepo2.getAll()));
+        System.out.println("Posts   : " + postRepo.getAll().equals(postRepo2.getAll()));
+        System.out.println("Comments: " + commentRepo.getAll().equals(commentRepo2.getAll()));
+        System.out.println("Messages: " + messageRepo.getAll().equals(messageRepo2.getAll()));
+        System.out.println("Requests: " + requestRepo.getAll().equals(requestRepo2.getAll()));
+
+        logger.info("Порівняння завершено");
+
+        System.out.println("\n=== ДЕМОНСТРАЦІЯ ВИНЯТКІВ ===");
+
+        try {
+            SerializerService.loadFromJson("file_which_does_not_exist.json", User.class);
+        } catch (DataSerializationException e) {
+            System.out.println("Помилка перехоплена правильно: " + e.getMessage());
+        }
+
+
+        logger.info("Програма завершена");
     }
 }

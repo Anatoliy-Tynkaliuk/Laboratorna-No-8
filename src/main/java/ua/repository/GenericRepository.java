@@ -32,9 +32,19 @@ public class GenericRepository<T> {
         logger.info("Видалено об'єкт з identity: " + id);
     }
 
+    public void addAll(List<T> list) {
+        for (T obj : list) {
+            add(obj); // використовує extractor, перевірку дублікатів + логування
+        }
+        logger.info("Додано " + list.size() + " об'єктів через addAll()");
+    }
+
+
+
     public List<T> getAll() {
         return new ArrayList<>(storage.values());
     }
+
 
     public T findByIdentity(String id) {
         logger.info("Пошук об'єкта з identity: " + id);
