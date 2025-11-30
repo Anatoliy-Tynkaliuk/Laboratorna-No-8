@@ -1,17 +1,12 @@
 package ua;
 
-import ua.io.SerializerService;
+import ua.exceptions.InvalidDataException;
 import ua.model.*;
 import ua.repository.*;
-import ua.exceptions.DataSerializationException;
 
-import java.io.FileInputStream;
-import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.*;
 import java.util.logging.Logger;
-
 
 public class Main {
 
@@ -19,139 +14,102 @@ public class Main {
 
     public static void main(String[] args) {
 
-        logger.info("Старт програми");
-
-
-        Properties props = new Properties();
-        try (FileInputStream fis = new FileInputStream("src/main/resources/config.properties")) {
-            props.load(fis);
-            logger.info("config.properties успішно завантажено");
-        } catch (IOException e) {
-            logger.severe("Помилка читання config.properties: " + e.getMessage());
-            return;
-        }
-
-
-        int count = Integer.parseInt(props.getProperty("generate.count", "3"));
-        String usersJson = props.getProperty("json.users");
-        String usersYaml = props.getProperty("yaml.users");
-
-        String postsJson = props.getProperty("json.posts");
-        String postsYaml = props.getProperty("yaml.posts");
-
-        String commentsJson = props.getProperty("json.comments");
-        String commentsYaml = props.getProperty("yaml.comments");
-
-        String messagesJson = props.getProperty("json.messages");
-        String messagesYaml = props.getProperty("yaml.messages");
-
-        String requestsJson = props.getProperty("json.requests");
-        String requestsYaml = props.getProperty("yaml.requests");
-
+        logger.info("Start program:");
 
         UserRepository userRepo = new UserRepository();
         PostRepository postRepo = new PostRepository();
         CommentRepository commentRepo = new CommentRepository();
         MessageRepository messageRepo = new MessageRepository();
         FriendRequestRepository requestRepo = new FriendRequestRepository();
+        try {
+            User u1 = new User("andrew", "andrew@mail.com", LocalDate.now());
+            userRepo.add(u1);
+            System.out.println("Created user OK: " + u1);
+        } catch (RuntimeException e) {
+            System.out.println("ERROR creating valid user");
+        }
 
-        logger.info("Репозиторії створено");
+        try {
+            User u2 = new User("", "wrong_email", LocalDate.now());
+            userRepo.add(u2);
+        } catch (RuntimeException e) {
+            System.out.println("\n=== INVALID USER ERROR ===");
+            System.out.println(e.getCause().getMessage());
+        }
 
+        try {
+            User u3 = new User("mike", "mike@mail.com", LocalDate.now());
+            userRepo.add(u3);
 
-        for (int i = 1; i <= count; i++) {
-
-            User u = new User("user" + i, "user" + i + "@gmail.com", LocalDate.now());
-            userRepo.add(u);
-
-            Post p = new Post(u, "Post " + i, PostType.TEXT, LocalDateTime.now());
+            Post p = new Post(u3, "Hello!", PostType.TEXT, LocalDateTime.now());
             postRepo.add(p);
 
-            Comment c = new Comment(u, "Comment " + i, LocalDateTime.now());
+            System.out.println("Created post OK: " + p);
+        } catch (RuntimeException e) {
+            System.out.println("Unexpected error creating valid post");
+        }
+
+        try {
+            Post p2 = new Post(null, "", null, null);
+            postRepo.add(p2);
+        } catch (RuntimeException e) {
+            System.out.println("\n=== INVALID POST ERROR ===");
+            System.out.println(e.getCause().getMessage());
+        }
+
+        try {
+            User u4 = new User("kate", "kate@mail.com", LocalDate.now());
+            userRepo.add(u4);
+            Comment c = new Comment(u4, "Nice work!", LocalDateTime.now());
             commentRepo.add(c);
+        } catch (RuntimeException e) {
+            System.out.println("Unexpected comment error");
+        }
 
-            Message m = new Message(
-                    u,
-                    new User("receiver" + i, "receiver" + i + "@gmail.com", LocalDate.now()),
-                    "Message " + i,
-                    LocalDateTime.now()
-            );
+        try {
+            Comment c2 = new Comment(null, " ", null);
+            commentRepo.add(c2);
+        } catch (RuntimeException e) {
+            System.out.println("\n=== INVALID COMMENT ERROR ===");
+            System.out.println(e.getCause().getMessage());
+        }
+
+        try {
+            User u5 = new User("alice", "alice@mail.com", LocalDate.now());
+            User u6 = new User("stas", "stas@mail.com", LocalDate.now());
+            Message m = new Message(u5, u6, "Hi!", LocalDateTime.now());
             messageRepo.add(m);
+        } catch (RuntimeException e) {
+            System.out.println("Unexpected message error");
+        }
 
-            FriendRequest fr = new FriendRequest(
-                    u,
-                    new User("target" + i, "target" + i + "@gmail.com", LocalDate.now()),
-                    FriendRequest.Status.PENDING,
-                    LocalDateTime.now()
-            );
+        try {
+            Message m2 = new Message(null, null, "", null);
+            messageRepo.add(m2);
+        } catch (RuntimeException e) {
+            System.out.println("\n=== INVALID MESSAGE ERROR ===");
+            System.out.println(e.getCause().getMessage());
+        }
+
+
+        try {
+            User s = new User("olga", "olga@mail.com", LocalDate.now());
+            User r = new User("taras", "taras@mail.com", LocalDate.now());
+            FriendRequest fr = new FriendRequest(s, r,
+                    FriendRequest.Status.PENDING, LocalDateTime.now());
             requestRepo.add(fr);
+        } catch (RuntimeException e) {
+            System.out.println("Unexpected friend request error");
         }
-
-        logger.info("Тестові об’єкти додано");
-
 
         try {
-            SerializerService.saveToJson(usersJson, userRepo.getAll());
-            SerializerService.saveToYaml(usersYaml, userRepo.getAll());
-
-            SerializerService.saveToJson(postsJson, postRepo.getAll());
-            SerializerService.saveToYaml(postsYaml, postRepo.getAll());
-
-            SerializerService.saveToJson(commentsJson, commentRepo.getAll());
-            SerializerService.saveToYaml(commentsYaml, commentRepo.getAll());
-
-            SerializerService.saveToJson(messagesJson, messageRepo.getAll());
-            SerializerService.saveToYaml(messagesYaml, messageRepo.getAll());
-
-            SerializerService.saveToJson(requestsJson, requestRepo.getAll());
-            SerializerService.saveToYaml(requestsYaml, requestRepo.getAll());
-
-            logger.info("Серіалізація всіх репозиторіїв завершена");
-
-        } catch (DataSerializationException e) {
-            logger.severe("Помилка серіалізації: " + e.getMessage());
+            FriendRequest fr2 = new FriendRequest(null, null, null, null);
+            requestRepo.add(fr2);
+        } catch (RuntimeException e) {
+            System.out.println("\n=== INVALID FRIEND REQUEST ERROR ===");
+            System.out.println(e.getCause().getMessage());
         }
 
-
-        UserRepository userRepo2 = new UserRepository();
-        PostRepository postRepo2 = new PostRepository();
-        CommentRepository commentRepo2 = new CommentRepository();
-        MessageRepository messageRepo2 = new MessageRepository();
-        FriendRequestRepository requestRepo2 = new FriendRequestRepository();
-
-
-        try {
-            userRepo2.addAll(SerializerService.loadFromJson(usersJson, User.class));
-            postRepo2.addAll(SerializerService.loadFromYaml(postsYaml, Post.class));
-            commentRepo2.addAll(SerializerService.loadFromJson(commentsJson, Comment.class));
-            messageRepo2.addAll(SerializerService.loadFromYaml(messagesYaml, Message.class));
-            requestRepo2.addAll(SerializerService.loadFromJson(requestsJson, FriendRequest.class));
-
-            logger.info("Десеріалізація всіх репозиторіїв завершена");
-
-        } catch (DataSerializationException e) {
-            logger.severe("Помилка десеріалізації: " + e.getMessage());
-        }
-
-
-        System.out.println("\n=== РЕЗУЛЬТАТИ ПОРІВНЯННЯ ===");
-
-        System.out.println("Users   : " + userRepo.getAll().equals(userRepo2.getAll()));
-        System.out.println("Posts   : " + postRepo.getAll().equals(postRepo2.getAll()));
-        System.out.println("Comments: " + commentRepo.getAll().equals(commentRepo2.getAll()));
-        System.out.println("Messages: " + messageRepo.getAll().equals(messageRepo2.getAll()));
-        System.out.println("Requests: " + requestRepo.getAll().equals(requestRepo2.getAll()));
-
-        logger.info("Порівняння завершено");
-
-        System.out.println("\n=== ДЕМОНСТРАЦІЯ ВИНЯТКІВ ===");
-
-        try {
-            SerializerService.loadFromJson("file_which_does_not_exist.json", User.class);
-        } catch (DataSerializationException e) {
-            System.out.println("Помилка перехоплена правильно: " + e.getMessage());
-        }
-
-
-        logger.info("Програма завершена");
+        logger.info(" Program finished");
     }
 }

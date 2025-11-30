@@ -1,14 +1,29 @@
 package ua.model;
 
-import ua.util.Utils;
+import ua.exceptions.InvalidDataException;
+
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.logging.Logger;
 
 public record Comment(User user, String content, LocalDateTime commentDate)
-        implements Comparable<Comment> {
+        implements Comparable<Comment>, Validatable {
+
+    private static final Logger logger = Logger.getLogger(Comment.class.getName());
 
     public Comment {
-        Utils.validateString(content, "Comment content");
+        StringBuilder sb = new StringBuilder();
+
+        if (user == null) sb.append("user: cannot be null; ");
+        if (content == null || content.isBlank()) sb.append("content: cannot be empty; ");
+        if (commentDate == null) sb.append("commentDate: cannot be null; ");
+
+        if (sb.length() > 0) {
+            logger.warning("Comment validation failed: " + sb);
+            throw new RuntimeException(new InvalidDataException(sb.toString()));
+        }
+
+        logger.info("Comment created: " + content);
     }
 
     public static Comment create(User user, String content) {
@@ -20,7 +35,7 @@ public record Comment(User user, String content, LocalDateTime commentDate)
         return this.commentDate.compareTo(o.commentDate());
     }
 
-
+    // --- COMPARATORS ---
     public static Comparator<Comment> byDate() {
         return Comparator.comparing(Comment::commentDate);
     }
@@ -37,5 +52,17 @@ public record Comment(User user, String content, LocalDateTime commentDate)
         return Comparator
                 .comparing((Comment c) -> c.user().username(), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(Comment::commentDate);
+    }
+
+    @Override
+    public void validate() throws InvalidDataException {
+        StringBuilder sb = new StringBuilder();
+
+        if (user == null) sb.append("user: cannot be null; ");
+        if (content == null || content.isBlank()) sb.append("content: cannot be empty; ");
+        if (commentDate == null) sb.append("commentDate: cannot be null; ");
+
+        if (sb.length() > 0)
+            throw new InvalidDataException(sb.toString());
     }
 }
